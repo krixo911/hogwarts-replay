@@ -53,8 +53,8 @@ internal sealed class Bridge : IAsyncDisposable {
         await app.StartAsync();
         origin=app.Urls.Single().TrimEnd('/');
     }
-    public Channel Open(double seconds,bool brave,bool fixture) {
-        var cfg=JsonSerializer.Serialize(new { video=Session.Video, at=seconds, brave, fixture });
+    public Channel Open(double seconds,bool brave,bool fixture,bool hold) {
+        var cfg=JsonSerializer.Serialize(new { video=Session.Video, at=seconds, brave, fixture, hold });
         var ch=new Channel(template.Replace("__REPLAY_CONFIG__",cfg),origin,brave);
         current=ch; return ch;
     }

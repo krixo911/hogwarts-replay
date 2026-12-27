@@ -33,7 +33,7 @@ internal sealed class Playback : Form {
     public Playback(Session session, Options settings, string command) {
         log=session;options=settings;mode=command;
         qa=command.StartsWith("--qa-",StringComparison.Ordinal);
-        fixture=command is "--qa-video" or "--qa-stop" or "--qa-recover" or "--qa-brave";
+        fixture=command is "--qa-video" or "--qa-stop" or "--qa-recover" or "--qa-brave" or "--qa-relaunch";
         recorder=new(options,log);
         Text=Session.Title;
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
@@ -54,7 +54,7 @@ internal sealed class Playback : Form {
                 width=Width,height=Height, process=Path.GetFileName(Environment.ProcessPath),x64=Environment.Is64BitProcess });
             await bridge.Start();
             if(closing)return;
-            if ((!qa || mode=="--qa-brave") && !options.Native && !(options.AuthorizedTesting && options.RecordObs))
+            if ((!qa || mode=="--qa-brave" || mode=="--qa-brave-live") && !options.Native && !(options.AuthorizedTesting && options.RecordObs))
                 brave=Engines.Brave(qa);
             if (mode=="--qa-brave" && brave==null) {Finish("brave_unavailable",32);return;}
             Environment.SetEnvironmentVariable("REPLAY_OBS_PASSWORD",null);
@@ -69,7 +69,7 @@ internal sealed class Playback : Form {
         try {
             bool external=brave!=null;
             status="";lastPacket=0;
-            channel=bridge.Open(position,external,fixture);
+            channel=bridge.Open(position,external,fixture,mode=="--qa-stop");
             var active=channel;
             opened=progress=Environment.TickCount64;
             checkAt=0;
@@ -229,7 +229,7 @@ internal sealed class Playback : Form {
                 if(!retryTest && position>Session.Start+1) {retryTest=true;Retry("qa_simulated_interruption");return;}
                 if(retryTest && position>Session.Start+1 && retryCount==1)retrySucceeded=true;
             }
-            if(mode=="--qa-live" && now-firstPlayed>7000 && position>Session.Start+3) {
+            if((mode=="--qa-live" || mode=="--qa-brave-live") && now-firstPlayed>7000 && position>Session.Start+3) {
                 log.Log("live_probe",new { h.Position, h.Audio,h.Quality,h.Full });
                 Finish("live_probe_complete",0);return;
             }

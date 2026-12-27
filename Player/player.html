@@ -16,7 +16,7 @@ html.idle,html.idle *{cursor:none}
 <script>
 'use strict';
 const config = __REPLAY_CONFIG__;
-let player, pulseTimer, idleTimer, previous = 0, pending = false, transportErrors = 0;
+let player, pulseTimer, idleTimer, pending = false, transportErrors = 0;
 let status = 'starting', audio = false, quality = null, position = config.at, seen = false, closed = false;
 let code = 0, generation = 0, requested = false, blocked = false, began = performance.now();
 const full = () => Math.abs(innerWidth - screen.width) <= 3 && Math.abs(innerHeight - screen.height) <= 3;
@@ -68,7 +68,6 @@ async function pulse() {
     if (++transportErrors>=4) dispose();
   } finally {
     pending=false;
-    if (previous!==status) { previous=status; }
   }
 }
 function setState(value,error=0) {
@@ -139,7 +138,7 @@ function fixture() {
     ++frames;
     if (frames===1) setState('playing');
     position=config.at+(performance.now()-t)/1000;
-    if(frames>=5 && position>=config.at+4) setState('ended');
+    if(!config.hold && frames>=5 && position>=config.at+4) setState('ended');
     else video.requestVideoFrameCallback(frame);
   });
 }

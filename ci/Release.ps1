@@ -37,6 +37,18 @@ function Invoke-ReplayTest([string]$Mode, [bool]$Required=$true) {
     $before=@(Get-ChildItem -LiteralPath $sessionDir -Filter '*.jsonl' -ErrorAction SilentlyContinue | ForEach-Object Name)
     Write-Host "Starting test $Mode"
     $process=Start-Process -FilePath $exe -ArgumentList "--qa-$Mode" -PassThru -WindowStyle Hidden
+    if ($Mode -eq 'stop') {
+        $closed=$false
+        for($i=0; $i -lt 120 -and !$process.HasExited; $i++){
+            Start-Sleep -Milliseconds 200
+            $line=Get-ChildItem -LiteralPath $sessionDir -Filter '*.jsonl' -ErrorAction SilentlyContinue | Where-Object {$_.Name -notin $before} | Select-Object -First 1
+            if($line -and (Select-String -LiteralPath $line.FullName -SimpleMatch -Pattern '"type":"first_playback"' -Quiet)) {
+                $process.Refresh()
+                $closed=$process.CloseMainWindow()
+                if($closed){break}
+            }
+        }
+    }
     $ok=$process.WaitForExit(72000)
     if(!$ok){
         if(!$process.HasExited){$process.Kill($true);$process.WaitForExit()}
@@ -58,6 +70,8 @@ function Invoke-ReplayTest([string]$Mode, [bool]$Required=$true) {
         $success=$success -and $end.data.reason -eq 'ended' -and $end.data.fullObserved -and $end.data.played -and [Math]::Abs([double]$first.data.Position-3600) -le 1.0
         if($Mode -eq 'recover'){$success=$success -and $end.data.retrySucceeded}
     }
+    if($Mode -eq 'stop'){$success=$success -and $closed -and $entries[-1].type -eq 'closed' -and $entries[-1].data.played}
+    if($Mode -in 'live','brave-live'){$success=$success -and ($entries | Where-Object type -eq 'live_probe').Count -gt 0}
     Write-Host "$Mode result $success process status $($process.ExitCode)"
     if($Required -and !$success){throw "Required QA failed - $Mode"}
     return $success
@@ -65,6 +79,15 @@ function Invoke-ReplayTest([string]$Mode, [bool]$Required=$true) {
 $unit=Invoke-ReplayTest unit
 $video=Invoke-ReplayTest video
 $recover=Invoke-ReplayTest recover
+$shutdown=Invoke-ReplayTest stop
+$again=Invoke-ReplayTest relaunch
+$brave=$false
+$braveLive=$false
+try {
+    & .\ci\Brave.ps1
+    $brave=Invoke-ReplayTest brave $false
+    $braveLive=Invoke-ReplayTest brave-live $false
+} catch { Write-Warning $_.Exception.Message }
 $live=Invoke-ReplayTest live $false
 if(!(Test-Path -LiteralPath 'ci\Finalize.ps1')){throw 'Packaging stage not yet enabled'}
 & .\ci\Finalize.ps1
