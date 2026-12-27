@@ -11,15 +11,16 @@ using System.Text.Json;
 namespace ReplayLab;
 
 internal sealed record Heartbeat(string Status, double Position, string? Quality, bool Audio,
-    int Code, bool Full, int Width, int Height, bool Visible);
+    int Code, bool Full, int Width, int Height, bool Visible, double Scale);
 internal sealed record Reading(Heartbeat Pulse, long Timestamp);
 internal sealed class Channel(string page, string address, bool brave) {
     public readonly bool Brave = brave;
     public readonly string Path = "/" + Convert.ToHexString(RandomNumberGenerator.GetBytes(24)) + "/";
     public string Url => address + Path;
-    public readonly string Page = page;
+    public string Page => page.Replace("__BRAVE_TITLE__",Marker);
     public volatile Reading? Latest;
-    public volatile bool Closed;
+    public volatile bool Closed, Bound, Direct;
+    public readonly string Marker="Replay-"+Guid.NewGuid().ToString("N");
 }
 
 internal sealed class Bridge : IAsyncDisposable {
@@ -53,8 +54,8 @@ internal sealed class Bridge : IAsyncDisposable {
         await app.StartAsync();
         origin=app.Urls.Single().TrimEnd('/');
     }
-    public Channel Open(double seconds,bool brave,bool fixture,bool hold) {
-        var cfg=JsonSerializer.Serialize(new { video=Session.Video, at=seconds, brave, fixture, hold });
+    public Channel Open(double seconds,bool brave,bool fixture,bool hold,Rectangle bounds) {
+        var cfg=JsonSerializer.Serialize(new { video=Session.Video, at=seconds, brave, fixture, hold, pixelWidth=bounds.Width, pixelHeight=bounds.Height });
         var ch=new Channel(template.Replace("__REPLAY_CONFIG__",cfg),origin,brave);
         current=ch; return ch;
     }
@@ -85,7 +86,7 @@ internal sealed class Bridge : IAsyncDisposable {
                 res.StatusCode=400;return;
             }
             ch.Latest=new(h,Environment.TickCount64);
-            await res.WriteAsync(current==ch?"ok":"stop");
+            await res.WriteAsync(current!=ch?"stop":ch.Direct?"watch":ch.Bound?"bound":"ok");
         } catch(JsonException){res.StatusCode=400;}
     }
 

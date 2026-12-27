@@ -19,6 +19,12 @@ internal sealed class Playback : Form {
     readonly long launch=Environment.TickCount64;
     readonly Rectangle area;
     Channel? channel;
+    WatchWindow? watch;
+    bool direct,observing,watchDoc;
+    long watchNext,watchSince;
+    bool fitted;
+    double? watchFirst;
+    static string OfficialUrl(double at) => "https://www.youtube.com/watch?v="+Session.Video+"&t="+(int)at+"s&autoplay=1";
     WebView2? view;
     string? brave;
     Task? synthetic;
@@ -69,7 +75,7 @@ internal sealed class Playback : Form {
         try {
             bool external=brave!=null;
             status="";lastPacket=0;
-            channel=bridge.Open(position,external,fixture,mode=="--qa-stop");
+            channel=bridge.Open(position,external,fixture,mode=="--qa-stop",area);
             var active=channel;
             opened=progress=Environment.TickCount64;
             checkAt=0;
@@ -105,6 +111,9 @@ internal sealed class Playback : Form {
                             try {Process.Start(new ProcessStartInfo(target.AbsoluteUri){UseShellExecute=true});}catch{}
                     };
                     core.NavigationStarting+=(_,e)=> {
+                        if (direct && Uri.TryCreate(e.Uri,UriKind.Absolute,out var p) && p.Scheme=="https"
+                            && p.Host is "www.youtube.com" or "accounts.google.com" or "consent.youtube.com" or "consent.google.com")
+                            return;
                         if(e.Uri!=channel?.Url && e.Uri!="about:blank")e.Cancel=true;
                     };
                     core.PermissionRequested+=(_,e)=>e.State=CoreWebView2PermissionState.Deny;
@@ -133,6 +142,7 @@ internal sealed class Playback : Form {
         if(closing)return;
         if (mode=="--qa-brave"){Finish("brave_"+cause,33);return;}
         log.Log("native_fallback",cause);
+        watch?.CloseOwned(); watch=null;
         brave=null;
         bridge.Retire();
         channel=null;
@@ -153,6 +163,7 @@ internal sealed class Playback : Form {
         if(wait<0){Finish("retries_exhausted",14);return;}
         retryCount++;
         log.Log("retry",new {cause,wait,at=position});
+        watch?.CloseOwned();watch=null;direct=false;watchDoc=false;
         checkAt=now+wait*1000L;
         bridge.Retire();channel=null;
         DisposeView();
@@ -169,6 +180,15 @@ internal sealed class Playback : Form {
         }
         var ch=channel;
         if(ch==null)return;
+        if(ch.Brave && watch==null && brave!=null) {
+            watch=WatchWindow.Locate(ch.Marker,brave);
+            if(watch!=null) {ch.Bound=true;log.Log("brave_owned_window");}
+        }
+        if(direct) {
+            if(watch==null || !watch.Alive){Finish("watch_closed",0);return;}
+            if(now>=watchNext && !observing) _=ObserveWatch(now);
+            return;
+        }
         if (ch.Closed) {Finish("window_closed",0);return;}
         var reading=ch.Latest;
         if (reading==null) {
@@ -184,7 +204,15 @@ internal sealed class Playback : Form {
             return;
         }
         var h=reading.Pulse;
-        if(ch.Brave && h.Status=="windowed") {NativeFallback("fullscreen_unavailable");return;}
+        if(ch.Brave && watch!=null && !h.Full && h.Status=="starting" && !fitted) {
+            fitted=watch.Fit(area,h.Width,h.Height,h.Scale);
+            log.Log("size_brave",new {fitted,h.Width,h.Height,h.Scale});
+        }
+        if(ch.Brave && h.Status=="windowed") {
+            if(!fixture && watch!=null) OpenWatch("windowed");
+            else NativeFallback("fullscreen_unavailable");
+            return;
+        }
         if(ch.Brave && h.Full && Visible)Hide();
         if(h.Full)fullObserved=true;
         if (lastPacket==reading.Timestamp)return;
@@ -199,15 +227,15 @@ internal sealed class Playback : Form {
             }
         }
         if (status=="restricted") {
-            if(ch.Brave && h.Code==153) {NativeFallback("embed_identity");return;}
-            Finish("youtube_restriction_"+h.Code,15);return;
+            if(ch.Brave && watch==null && now-opened<5000)return;
+            OpenWatch("embed_"+h.Code);return;
         }
         if (status=="transient") {Retry("network_or_player");return;}
         if(status=="ended") {
             Finish("ended",fixture&&(!played||!fullObserved||(mode=="--qa-recover"&&!retrySucceeded))?41:0);
             return;
         }
-        if(status=="blocked" && ch.Brave) {NativeFallback("autoplay_blocked");return;}
+        if(status=="blocked" && ch.Brave) {OpenWatch("autoplay_blocked");return;}
         if(status=="blocked" && qa) {Finish("autoplay_blocked",42);return;}
         if (status=="playing") {
             if (h.Position>=Session.Start-2.5 && Math.Abs(h.Position-checkpoint)>=0.1) {
@@ -241,6 +269,59 @@ internal sealed class Playback : Form {
         bool awake=status is "playing" or "buffering";
         if(!power.Set(awake))log.Log("sleep_guard_failed");
     }
+    void OpenWatch(string cause) {
+        if(channel==null || closing || direct)return;
+        if(channel.Brave && watch==null){NativeFallback("no_dedicated_window");return;}
+        log.Log("official_watch",new {cause,engine=channel.Brave?"Brave":"WebView2",at=position});
+        direct=true;
+        watchSince=Environment.TickCount64;
+        watchNext=watchSince+1800;
+        if(channel.Brave) {
+            Hide();channel.Direct=true;
+        } else {
+            watch=new WatchWindow(Handle,false);
+            view!.CoreWebView2.Navigate(OfficialUrl(position));
+        }
+    }
+    async Task ObserveWatch(long now) {
+        observing=true;
+        var target=watch!;
+        try {
+            var observed=await Task.Run(()=>target.Read(now-watchSince<30000,stop.Token));
+            if(closing || !direct || target!=watch)return;
+            watchNext=now+(now-watchSince<20000?2000:5000);
+            if(observed==null) {
+                if(qa && now-watchSince>20000)Finish("watch_unconfirmed",44);
+                return;
+            }
+            if(!watchDoc) {
+                watchDoc=true;
+                log.Log("watch_document",observed);
+            }
+            if(observed.Full)fullObserved=true;
+            if(observed.Ended) {Finish("ended",0);return;}
+            if(observed.Seconds is double at) {
+                watchFirst??=at;
+                position=Math.Max(Session.Start,at);
+            }
+            if (observed.Playing && !played) {
+                played=true; firstPlayed=now;
+                log.Log("watch_playback",observed);
+            }
+            if(observed.Playing && !simulationStarted) {
+                simulationStarted=true;
+                recorder.Start();
+                synthetic=InputTest.Run(options,log,stop.Token);
+            }
+            if(now-stamp>=30000){stamp=now;log.Log("watch_progress",observed);}
+            power.Set(observed.Playing || (now-watchSince<30000&&!observed.Paused));
+            if(qa && played && watchFirst.HasValue && position-watchFirst.Value>3 && Math.Abs(watchFirst.Value-Session.Start)<15) {
+                log.Log("live_probe",observed);Finish("live_probe_complete",0);return;
+            }
+            if(qa && now-watchSince>20000)Finish("watch_unconfirmed",44);
+        } catch(OperationCanceledException){} finally {observing=false;}
+    }
+
     void Fault(string part, Exception e) {
         log.Log("error",new {part,type=e.GetType().Name,e.Message});
         Finish("error",10);
@@ -256,6 +337,7 @@ internal sealed class Playback : Form {
             e.Cancel=true;
             if(!closing) {
                 closing=true;
+                watch?.CloseOwned();
                 timer.Stop();
                 power.Set(false);
                 stop.Cancel();

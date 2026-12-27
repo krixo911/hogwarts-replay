@@ -16,10 +16,11 @@ html.idle,html.idle *{cursor:none}
 <script>
 'use strict';
 const config = __REPLAY_CONFIG__;
+if(config.brave) document.title='__BRAVE_TITLE__';
 let player, pulseTimer, idleTimer, pending = false, transportErrors = 0;
 let status = 'starting', audio = false, quality = null, position = config.at, seen = false, closed = false;
 let code = 0, generation = 0, requested = false, blocked = false, began = performance.now();
-const full = () => Math.abs(innerWidth - screen.width) <= 3 && Math.abs(innerHeight - screen.height) <= 3;
+const full = () => Math.abs(innerWidth*devicePixelRatio - config.pixelWidth) <= 3 && Math.abs(innerHeight*devicePixelRatio - config.pixelHeight) <= 3;
 function cursor() {
   document.documentElement.classList.remove('idle');
   clearTimeout(idleTimer);
@@ -49,7 +50,7 @@ async function pulse() {
   try {
     readState();
     const now=performance.now();
-    if (config.brave && !full() && !requested && now-began>2300) status='windowed';
+    if (config.brave && !full() && !requested && now-began>4500) status='windowed';
     if (!requested && (!config.brave || full())) {
       requested=true;
       if (config.fixture) fixture(); else loadApi();
@@ -58,12 +59,19 @@ async function pulse() {
       headers:{'Content-Type':'application/json'},
       signal:AbortSignal.timeout(4000),
       body:JSON.stringify({status,position,quality,audio,code,full:full(),width:innerWidth,height:innerHeight,
-        visible:!document.hidden})});
+        visible:!document.hidden,scale:devicePixelRatio})});
     if (response.status===410 || response.status===404) {dispose();return}
     if (!response.ok) throw new Error('Server unavailable');
     const action=await response.text();
     transportErrors=0;
-    if(action==='stop') dispose();
+    if (action==='stop') dispose();
+    if (action==='bound') document.title='Hogwarts Legacy';
+    if (action==='watch') {
+      closed=true;
+      clearInterval(pulseTimer);
+      try{player?.stopVideo();player?.destroy();}catch{}
+      location.replace('https://www.youtube.com/watch?v='+config.video+'&t='+Math.floor(config.at)+'s&autoplay=1');
+    }
   } catch {
     if (++transportErrors>=4) dispose();
   } finally {

@@ -74,6 +74,7 @@ internal static class Engines {
         }
         launch.ArgumentList.Add("--app="+url);
         launch.ArgumentList.Add("--start-fullscreen");
+        launch.ArgumentList.Add("--force-renderer-accessibility");
         launch.ArgumentList.Add("--window-position="+area.X+","+area.Y);
         launch.ArgumentList.Add("--window-size="+area.Width+","+area.Height);
         using var started=Process.Start(launch)??throw new InvalidOperationException("Brave could not launch");

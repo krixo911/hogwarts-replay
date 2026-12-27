@@ -71,7 +71,7 @@ function Invoke-ReplayTest([string]$Mode, [bool]$Required=$true) {
         if($Mode -eq 'recover'){$success=$success -and $end.data.retrySucceeded}
     }
     if($Mode -eq 'stop'){$success=$success -and $closed -and $entries[-1].type -eq 'closed' -and $entries[-1].data.played}
-    if($Mode -in 'live','brave-live'){$success=$success -and ($entries | Where-Object type -eq 'live_probe').Count -gt 0}
+    if($Mode -in 'live','brave-live'){$success=$success -and @($entries | Where-Object type -eq 'live_probe').Count -gt 0}
     Write-Host "$Mode result $success process status $($process.ExitCode)"
     if($Required -and !$success){throw "Required QA failed - $Mode"}
     return $success
@@ -89,5 +89,5 @@ try {
     $braveLive=Invoke-ReplayTest brave-live $false
 } catch { Write-Warning $_.Exception.Message }
 $live=Invoke-ReplayTest live $false
-if(!(Test-Path -LiteralPath 'ci\Finalize.ps1')){throw 'Packaging stage not yet enabled'}
+
 & .\ci\Finalize.ps1
