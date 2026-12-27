@@ -1,0 +1,10 @@
+**/bin/
+**/obj/
+**/replay.json
+**/*.jsonl
+Player/WebView2Setup.exe
+Player/replay.ico
+published/
+reports/
+package/
+*.zip

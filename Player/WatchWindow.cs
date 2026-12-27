@@ -18,6 +18,9 @@ internal sealed class WatchWindow {
     [StructLayout(LayoutKind.Sequential)] struct Rect {public int Left,Top,Right,Bottom;}
     [DllImport("user32.dll")] static extern bool GetWindowRect(nint h,out Rect bounds);
     [DllImport("user32.dll")] static extern bool SetWindowPos(nint h,nint after,int x,int y,int w,int height,uint flags);
+    public string Measure() {
+        return GetWindowRect(handle,out var r)?$"{r.Left},{r.Top} {r.Right-r.Left}x{r.Bottom-r.Top}":"closed";
+    }
     readonly uint pid;
     // Position only the new app window, accounting for its own non-client border.
     public bool Fit(Rectangle screen,int width,int height,double scale) {
@@ -70,13 +73,25 @@ internal sealed class WatchWindow {
         return false;
     }
     // Use normal accessible button actions only, on the expected watch document.
-    public Snapshot? Read(bool controls,CancellationToken stop) {
+    public Snapshot? Read(bool controls,CancellationToken stop,Session? diagnostic) {
         try {
             if(stop.IsCancellationRequested || !Alive || IsIconic(handle))return null;
             var root=AutomationElement.FromHandle(handle);
             var doc=root.FindFirst(TreeScope.Descendants,new PropertyCondition(
                 AutomationElement.ControlTypeProperty,ControlType.Document));
             if(doc==null)return null;
+            if(diagnostic!=null) {
+                var texts=doc.FindAll(TreeScope.Descendants,new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Text));
+                var issues=new HashSet<string>();
+                foreach(AutomationElement e in texts) {
+                    var text=e.Current.Name;
+                    foreach(var phrase in new[]{"video unavailable","not a bot","confirm your age","ad blockers","Something went wrong","playback error","this video is private","video has been removed","isn't available","before you continue","Sign in to confirm","content isn't available","connect to the Internet","video is unavailable","not available in your country"}) {
+                        if(text.Contains(phrase,StringComparison.OrdinalIgnoreCase))issues.Add(phrase);
+                    }
+                    if(issues.Count>0)break;
+                }
+                diagnostic.Log("qa_watch_check",new{ textCount=texts.Count,issues,videoTitleMatches=doc.Current.Name.Contains("Hogwarts",StringComparison.OrdinalIgnoreCase)});
+            }
             if(doc.TryGetCurrentPattern(ValuePattern.Pattern,out object v)) {
                 string address=((ValuePattern)v).Current.Value;
                 if(!string.IsNullOrEmpty(address) && Uri.TryCreate(address,UriKind.Absolute,out var uri)

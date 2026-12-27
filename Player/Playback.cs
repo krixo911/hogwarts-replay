@@ -22,7 +22,8 @@ internal sealed class Playback : Form {
     WatchWindow? watch;
     bool direct,observing,watchDoc;
     long watchNext,watchSince;
-    bool fitted;
+    long fitAt; int fitCount;
+    bool diagnosed;
     double? watchFirst;
     static string OfficialUrl(double at) => "https://www.youtube.com/watch?v="+Session.Video+"&t="+(int)at+"s&autoplay=1";
     WebView2? view;
@@ -204,9 +205,11 @@ internal sealed class Playback : Form {
             return;
         }
         var h=reading.Pulse;
-        if(ch.Brave && watch!=null && !h.Full && h.Status=="starting" && !fitted) {
-            fitted=watch.Fit(area,h.Width,h.Height,h.Scale);
-            log.Log("size_brave",new {fitted,h.Width,h.Height,h.Scale});
+        if(ch.Brave && watch!=null && !h.Full && h.Status=="starting" && fitCount<4 && now>=fitAt) {
+            fitCount++;fitAt=now+1000;
+            var before=watch.Measure();
+            var fitted=watch.Fit(area,h.Width,h.Height,h.Scale);
+            log.Log("size_brave",new {fitted,h.Width,h.Height,h.Scale,before,after=watch.Measure()});
         }
         if(ch.Brave && h.Status=="windowed") {
             if(!fixture && watch!=null) OpenWatch("windowed");
@@ -287,7 +290,9 @@ internal sealed class Playback : Form {
         observing=true;
         var target=watch!;
         try {
-            var observed=await Task.Run(()=>target.Read(now-watchSince<30000,stop.Token));
+            bool inspect=qa&&!diagnosed&&now-watchSince>8500;
+            if(inspect)diagnosed=true;
+            var observed=await Task.Run(()=>target.Read(now-watchSince<30000,stop.Token,inspect?log:null));
             if(closing || !direct || target!=watch)return;
             watchNext=now+(now-watchSince<20000?2000:5000);
             if(observed==null) {

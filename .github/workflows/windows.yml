@@ -26,31 +26,26 @@ jobs:
           if (!$IsWindows -or ![Environment]::Is64BitOperatingSystem) { throw 'Windows x64 required' }
           dotnet --version
           Get-ComputerInfo -Property WindowsProductName,OsArchitecture
-          if (!(Test-Path -LiteralPath '.\ci\Release.ps1')) {
-            Write-Host 'Environment check only. No app published.'
-          }
       - name: Build, exercise and package the player
-        if: hashFiles('ci/Release.ps1') != ''
         shell: pwsh
         run: ./ci/Release.ps1
       - name: Attach diagnostics
         if: always() && hashFiles('reports/**') != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: qa-windows-x64
           path: reports/
           retention-days: 14
       - name: Publish the portable ZIP
-        if: success() && hashFiles('ci/Release.ps1') != ''
-        uses: actions/upload-artifact@v4
+        if: success()
+        uses: actions/upload-artifact@v7
         with:
-          name: Hogwarts-Legacy-Replay-Windows-x64
-          path: package/
+          path: Hogwarts-Legacy-Windows-x64.zip
+          archive: false
           if-no-files-found: error
-          compression-level: 1
           retention-days: 30
       - name: Publish standalone EXE
-        if: success() && hashFiles('ci/Release.ps1') != ''
+        if: success()
         uses: actions/upload-artifact@v7
         with:
           path: package/Hogwarts Legacy.exe

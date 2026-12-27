@@ -14,6 +14,8 @@ internal sealed class ObsSession(Options o, Session session) : IAsyncDisposable 
     Task? setup;
     readonly CancellationTokenSource life = new();
 
+    bool ending;
+    internal Task WaitForSetup()=>setup??Task.CompletedTask;
     public void Start() {
         if (!o.AuthorizedTesting || !o.RecordObs || setup!=null) return;
         setup=StartAsync();
@@ -93,7 +95,7 @@ internal sealed class ObsSession(Options o, Session session) : IAsyncDisposable 
                 !MatchesWindow(Required(settings.GetProperty("inputSettings"),"window"))) {
                 session.Log("obs_wrong_target");return;
             }
-            if(life.IsCancellationRequested)return;
+            if(ending||life.IsCancellationRequested)return;
             stopped=false;
             await Call("StartRecord",ct);
             owns=true;
@@ -101,6 +103,7 @@ internal sealed class ObsSession(Options o, Session session) : IAsyncDisposable 
         } catch(Exception e) {session.Log("obs_unavailable",e.GetType().Name);}
     }
     public async ValueTask DisposeAsync() {
+        ending=true;
         if(setup!=null) {
             // Allow an in-flight start to be acknowledged so it can be paired with a stop.
             await setup;

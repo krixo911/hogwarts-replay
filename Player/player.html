@@ -50,7 +50,7 @@ async function pulse() {
   try {
     readState();
     const now=performance.now();
-    if (config.brave && !full() && !requested && now-began>4500) status='windowed';
+    if (config.brave && !full() && !requested && now-began>6200) status='windowed';
     if (!requested && (!config.brave || full())) {
       requested=true;
       if (config.fixture) fixture(); else loadApi();

@@ -1,0 +1,14 @@
+{
+  "native": false,
+  "authorizedTesting": false,
+  "simulateWasd": false,
+  "seed": 17,
+  "minDownMs": 100,
+  "maxDownMs": 450,
+  "minUpMs": 500,
+  "maxUpMs": 2500,
+  "recordObs": false,
+  "obsPort": 4455,
+  "obsScene": "Hogwarts Legacy Replay",
+  "obsSource": "Replay Window"
+}

@@ -49,6 +49,8 @@ internal static class Tests {
             Assert(cycles==23,"12 hour virtual recovery clock, 57600 steps");
             var guard=new SleepGuard();
             Assert(guard.Set(true)&&guard.Set(false),"acquire and release thread power request");
+            Task.Run(()=>ObsTests.Run(s)).GetAwaiter().GetResult();
+            Assert(true,"OBS local protocol fixture");
             s.Log("tests_passed",new{checks});return 0;
         } catch(Exception ex){s.Log("tests_failed",ex.Message);return 7;}
     }

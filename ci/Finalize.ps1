@@ -36,6 +36,7 @@ SHA-256 $sha
 
 PE x64 and standalone startup                         PASS
 Test-only W/A/S/D, timing, cancellation and opt-in    $(Get-Outcome $unit)
+OBS v5 local mock, stop ownership and source guard   $(Get-Outcome $unit)
 Native full-screen window, local moving video, end    $(Get-Outcome $video)
 Simulated interruption, recover from last position  $(Get-Outcome $recover)
 Standard window-close request and application exit    $(Get-Outcome $shutdown)
@@ -59,3 +60,21 @@ and an external recorder. The desktop renderer may fall back to software on a VM
 $log | Set-Content -LiteralPath (Join-Path $package 'Test report.txt') -Encoding utf8
 Copy-Item -LiteralPath $report -Destination (Join-Path $package 'Tests') -Recurse
 Write-Host $log
+
+$zipPath=Join-Path $root 'Hogwarts-Legacy-Windows-x64.zip'
+[IO.Compression.ZipFile]::CreateFromDirectory($package,$zipPath,[IO.Compression.CompressionLevel]::Fastest,$false)
+$archive=[IO.Compression.ZipFile]::OpenRead($zipPath)
+try{
+    $required=@('Hogwarts Legacy.exe','Source/Player/Replay.csproj','Source/Player/player.html','Source/ci/Release.ps1',
+        'Source/.github/workflows/windows.yml','Source/Player/replay.ico','Source/Player/Playback.cs','Tests/video.jsonl',
+        'replay.example.json','Test report.txt','SHA256.txt','README.md')
+    foreach($name in $required) {
+        $entry=$archive.GetEntry($name)
+        if(!$entry -or $entry.Length -le 0){throw "Invalid ZIP entry $name"}
+    }
+    $payload=$archive.GetEntry('Hogwarts Legacy.exe').Open()
+    try { if((Get-FileHash -InputStream $payload -Algorithm SHA256).Hash -ne $sha){throw 'Packaged EXE mismatch'} }
+    finally { $payload.Dispose() }
+    Write-Host "Verified ZIP content and executable hash. $($archive.Entries.Count) entries."
+} finally { $archive.Dispose() }
+Write-Host "ZIP SHA256 $((Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash)"
