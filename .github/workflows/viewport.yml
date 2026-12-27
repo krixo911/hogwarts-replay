@@ -1,0 +1,53 @@
+name: Measure clean Brave window
+on:
+  push:
+    branches: [qa-brave-viewport]
+permissions:
+  contents: read
+jobs:
+  viewport:
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - shell: powershell
+        run: |
+          $ErrorActionPreference="Stop"
+          $ProgressPreference="SilentlyContinue"
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          # Only the hosted test machine gets a clean disposable Brave profile.
+          $ErrorActionPreference='Stop'
+          $uri='https://github.com/brave/brave-browser/releases/download/v1.101.68/brave-v1.101.68-win32-x64.zip'
+          $expected='3b0d195a71f5264e5bd22195adc22cd7d97ec1189b217d6e9c1a7b1dab6db891'
+          $base=Join-Path $env:RUNNER_TEMP 'replay-brave'
+          $zip=Join-Path $env:RUNNER_TEMP 'replay-browser.zip'
+          Invoke-WebRequest -Uri $uri -OutFile $zip -TimeoutSec 100 -UseBasicParsing
+          if((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected){throw 'Incorrect browser archive'}
+          [System.IO.Compression.ZipFile]::ExtractToDirectory($zip,$base)
+          $braveExe=Get-ChildItem -LiteralPath $base -Filter 'brave.exe' -File -Recurse | Select-Object -First 1
+          if(!$braveExe){throw 'Brave binary missing'}
+          $env:REPLAY_QA_BRAVE=$braveExe.FullName
+          Write-Host "Brave archive digest verified. File version $($braveExe.VersionInfo.FileVersion)"
+          
+          Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+          $profile=Join-Path $env:RUNNER_TEMP 'replay-geometry'
+          $testPage=Join-Path $env:RUNNER_TEMP 'replay-window.html'
+          '<html><head><title>Replay Preview QA</title></head><body style="background:#182848;height:100vh;margin:0"></body></html>' | Set-Content -LiteralPath $testPage
+          $testUrl=([Uri]$testPage).AbsoluteUri
+          $settings=@(("--user-data-dir="+$profile),"--no-first-run","--no-default-browser-check","--force-renderer-accessibility","--start-fullscreen",("--app="+$testUrl))
+          $proc=Start-Process -FilePath $env:REPLAY_QA_BRAVE -ArgumentList $settings -PassThru -WindowStyle Hidden
+          Start-Sleep -Seconds 8
+          $proc.Refresh()
+          Write-Host "PID $($proc.Id) HWND $($proc.MainWindowHandle)"
+          if(!$proc.MainWindowHandle){throw 'missing window'}
+          $element=[System.Windows.Automation.AutomationElement]::FromHandle($proc.MainWindowHandle)
+          foreach($item in $element.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Condition]::TrueCondition)){
+              $b=$item.Current.BoundingRectangle
+              if(!$b.IsEmpty -and !$item.Current.IsOffscreen -and $b.Top -le 70){
+                  Write-Host "$($item.Current.ControlType.ProgrammaticName) Y $($b.Top) H $($b.Height) $($item.Current.Name)"
+              }
+          }
+          $proc.CloseMainWindow() | Out-Null
+          
