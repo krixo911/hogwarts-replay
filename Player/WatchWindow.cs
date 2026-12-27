@@ -18,6 +18,15 @@ internal sealed class WatchWindow {
     [StructLayout(LayoutKind.Sequential)] struct Rect {public int Left,Top,Right,Bottom;}
     [DllImport("user32.dll")] static extern bool GetWindowRect(nint h,out Rect bounds);
     [DllImport("user32.dll")] static extern bool SetWindowPos(nint h,nint after,int x,int y,int w,int height,uint flags);
+    public string Geometry() {
+        try {
+            var app=AutomationElement.FromHandle(handle);
+            var doc=app.FindFirst(TreeScope.Descendants,new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Document));
+            if(doc==null)return "no document";
+            var r=doc.Current.BoundingRectangle;
+            return $"Document {r.Left},{r.Top} {r.Width}x{r.Height}";
+        } catch{return "unavailable";}
+    }
     public string Measure() {
         return GetWindowRect(handle,out var r)?$"{r.Left},{r.Top} {r.Right-r.Left}x{r.Bottom-r.Top}":"closed";
     }

@@ -67,16 +67,18 @@ internal static class Engines {
     public static void StartBrave(string exe,string url,Rectangle area,bool qa) {
         var launch=new ProcessStartInfo(exe){UseShellExecute=false};
         launch.Environment.Remove("REPLAY_OBS_PASSWORD");
+        string variant = qa ? Environment.GetEnvironmentVariable("REPLAY_QA_MODE")??"normal" : "normal";
         if (qa) {
-            launch.ArgumentList.Add("--user-data-dir="+Path.Combine(Session.Root,"QA-Brave"));
+            launch.ArgumentList.Add("--user-data-dir="+Path.Combine(Session.Root,"QA-Brave-"+variant));
             launch.ArgumentList.Add("--no-first-run");
             launch.ArgumentList.Add("--no-default-browser-check");
         }
-        launch.ArgumentList.Add("--app="+url);
-        launch.ArgumentList.Add("--start-fullscreen");
+        if(variant!="fresh")launch.ArgumentList.Add("--app="+url);
+        if(variant!="framed")launch.ArgumentList.Add("--start-fullscreen");
         launch.ArgumentList.Add("--force-renderer-accessibility");
         launch.ArgumentList.Add("--window-position="+area.X+","+area.Y);
         launch.ArgumentList.Add("--window-size="+area.Width+","+area.Height);
+        if(variant=="fresh"){launch.ArgumentList.Add("--new-window");launch.ArgumentList.Add(url);}
         using var started=Process.Start(launch)??throw new InvalidOperationException("Brave could not launch");
         // An existing Brave profile can take ownership. Never kill or enumerate other tabs.
     }

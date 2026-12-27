@@ -86,6 +86,16 @@ $braveLive=$false
 try {
     & .\ci\Brave.ps1
     $brave=Invoke-ReplayTest brave $false
+    if(!$brave) {
+        Copy-Item -LiteralPath "$report\brave.jsonl" -Destination "$report\brave-original.jsonl"
+        foreach($variant in @('framed','fresh')){
+            Write-Host "QA variant $variant"
+            $env:REPLAY_QA_MODE=$variant
+            $alt=Invoke-ReplayTest brave $false
+            Copy-Item -LiteralPath "$report\brave.jsonl" -Destination "$report\brave-$variant.jsonl"
+        }
+        $env:REPLAY_QA_MODE='normal'
+    }
     $braveLive=Invoke-ReplayTest brave-live $false
 } catch { Write-Warning $_.Exception.Message }
 $live=Invoke-ReplayTest live $false
