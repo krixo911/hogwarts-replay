@@ -58,7 +58,7 @@ Digital test signal and enabled audio stream        $(Get-Outcome $audioTest)
 Simulated interruption, recover from last position  $(Get-Outcome $recover)
 Standard window-close request and application exit    $(Get-Outcome $shutdown)
 Fresh launch, starts from 3600                       $(Get-Outcome $again)
-Clean Brave profile, loopback video, full screen     $(Get-Outcome $brave)
+Brave test profile, loopback video, full screen      $(Get-Outcome $brave)
 Real YouTube playback probe, Brave preference        $(Get-Outcome $braveLive)
 Real YouTube playback probe, WebView2                $(Get-Outcome $live)
 

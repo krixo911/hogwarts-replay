@@ -85,18 +85,11 @@ $brave=$false
 $braveLive=$false
 try {
     & .\ci\Brave.ps1
+    # The disposable profile shows a product analytics choice on its very first run.
+    # Prepare only that clean CI profile. No profile prompt is managed by the distributed app.
+    powershell.exe -NoProfile -NonInteractive -File .\ci\PrepareBrave.ps1
+    if($LASTEXITCODE -ne 0){Write-Warning 'Clean-profile initialization incomplete.'}
     $brave=Invoke-ReplayTest brave $false
-    if(!$brave) {
-        Copy-Item -LiteralPath "$report\brave.jsonl" -Destination "$report\brave-original.jsonl"
-        foreach($variant in @('kiosk')){
-            Write-Host "QA variant $variant"
-            $env:REPLAY_QA_MODE=$variant
-            $alt=Invoke-ReplayTest brave $false
-            Copy-Item -LiteralPath "$report\brave.jsonl" -Destination "$report\brave-$variant.jsonl"
-        }
-        $env:REPLAY_QA_MODE='normal'
-        Copy-Item -LiteralPath "$report\brave-original.jsonl" -Destination "$report\brave.jsonl" -Force
-    }
     $braveLive=Invoke-ReplayTest brave-live $false
 } catch { Write-Warning $_.Exception.Message }
 $live=Invoke-ReplayTest live $false

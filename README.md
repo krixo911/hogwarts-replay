@@ -20,6 +20,8 @@ When the embedded player is restricted or the browser prevents automatic playbac
 
 While using the embedded player, the watchdog allows buffering, retries stalled playback at the in-memory position with capped delays, and ends the session on the player's end event. Playback on the official watch page depends on browser recovery, accessible player controls and the account's autoplay setting. If that page cannot signal the end, close it manually. Close any sign-in or consent prompt yourself. No video or audio is downloaded into the package.
 
+If a fresh Brave profile shows its own product analytics notice, review the choice in Brave. The app leaves your browser preferences alone. The Windows test runner uses its own disposable browser profile and independently opts out of analytics there.
+
 The built-in player uses the Microsoft WebView2 Runtime with a separate local profile. The EXE includes Microsoft's signed Evergreen bootstrapper and checks for the runtime before launching that engine. A missing runtime can be installed with your approval. This path is also available by setting `native` to true in the optional configuration. Neither browser requires developer tools. Only the active playback thread requests that Windows stay awake. Closing the app releases the request. Your power plan is unchanged.
 
 ## Authorized recorder testing

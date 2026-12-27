@@ -213,7 +213,7 @@ internal sealed class Playback : Form {
             log.Log("size_brave",new {fitted,h.Width,h.Height,h.Scale,before,after=watch.Measure()});
         }
         if(ch.Brave && h.Status=="windowed") {
-            if(qa && fixture && watch!=null)log.Log("qa_viewport",new { frame=watch.Measure(),client=watch.Geometry(),h.Width,h.Height });
+            if(qa && fixture && watch!=null)log.Log("qa_viewport",new { frame=watch.Measure(),h.Width,h.Height });
             if(!fixture && watch!=null) OpenWatch("windowed");
             else NativeFallback("fullscreen_unavailable");
             return;

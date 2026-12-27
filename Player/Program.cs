@@ -67,15 +67,13 @@ internal static class Engines {
     public static void StartBrave(string exe,string url,Rectangle area,bool qa) {
         var launch=new ProcessStartInfo(exe){UseShellExecute=false};
         launch.Environment.Remove("REPLAY_OBS_PASSWORD");
-        string variant = qa ? Environment.GetEnvironmentVariable("REPLAY_QA_MODE")??"normal" : "normal";
         if (qa) {
-            launch.ArgumentList.Add("--user-data-dir="+Path.Combine(Session.Root,"QA-Brave-"+variant));
+            launch.ArgumentList.Add("--user-data-dir="+Path.Combine(Session.Root,"QA-Brave"));
             launch.ArgumentList.Add("--no-first-run");
             launch.ArgumentList.Add("--no-default-browser-check");
         }
         launch.ArgumentList.Add("--app="+url);
         launch.ArgumentList.Add("--start-fullscreen");
-        if(qa && variant=="kiosk")launch.ArgumentList.Add("--kiosk");
         using var started=Process.Start(launch)??throw new InvalidOperationException("Brave could not launch");
         // An existing Brave profile can take ownership. Never kill or enumerate other tabs.
     }
