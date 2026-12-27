@@ -73,12 +73,9 @@ internal static class Engines {
             launch.ArgumentList.Add("--no-first-run");
             launch.ArgumentList.Add("--no-default-browser-check");
         }
-        if(variant!="fresh")launch.ArgumentList.Add("--app="+url);
-        if(variant!="framed")launch.ArgumentList.Add("--start-fullscreen");
-        launch.ArgumentList.Add("--force-renderer-accessibility");
-        launch.ArgumentList.Add("--window-position="+area.X+","+area.Y);
-        launch.ArgumentList.Add("--window-size="+area.Width+","+area.Height);
-        if(variant=="fresh"){launch.ArgumentList.Add("--new-window");launch.ArgumentList.Add(url);}
+        launch.ArgumentList.Add("--app="+url);
+        launch.ArgumentList.Add("--start-fullscreen");
+        if(qa && variant=="kiosk")launch.ArgumentList.Add("--kiosk");
         using var started=Process.Start(launch)??throw new InvalidOperationException("Brave could not launch");
         // An existing Brave profile can take ownership. Never kill or enumerate other tabs.
     }

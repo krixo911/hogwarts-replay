@@ -26,6 +26,22 @@ $sha=(Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
 Write-Host "Verified binary SHA256 $sha"
 "$sha  Hogwarts Legacy.exe" | Set-Content -LiteralPath (Join-Path $package 'SHA256.txt') -Encoding ascii
 function Get-Outcome([bool]$Ok) { if($Ok){'PASS'}else{'UNVERIFIED - see test logs'} }
+function Get-LiveNote([string]$File){
+    $logPath=Join-Path $report $File
+    if(!(Test-Path -LiteralPath $logPath)){return 'No live session data collected.'}
+    $rows=Get-Content -LiteralPath $logPath | ForEach-Object {$_|ConvertFrom-Json}
+    $note=[System.Collections.Generic.List[string]]::new()
+    foreach($row in $rows) {
+        switch($row.type){
+            'official_watch' { $note.Add("Official watch page requested via $($row.data.engine) after $($row.data.cause).") }
+            'qa_watch_check' { if($row.data.issues){$note.Add("YouTube verification or availability notice detected, "+($row.data.issues -join ', ')+'.')} }
+            'live_probe' { $note.Add('Playback clock advanced.') }
+            'closed' { $note.Add("Session result $($row.data.reason).") }
+        }
+    }
+    return ($note -join ' ')
+}
+$audioTest=@(Get-Content -LiteralPath (Join-Path $report 'video.jsonl') | ForEach-Object { $_|ConvertFrom-Json } | Where-Object {$_.type -eq 'state' -and $_.data.Status -eq 'ended' -and $_.data.Audio}).Count -gt 0
 $log=@"
 Hogwarts Legacy | Video replay test report
 Build $env:GITHUB_SHA
@@ -38,12 +54,16 @@ PE x64 and standalone startup                         PASS
 Test-only W/A/S/D, timing, cancellation and opt-in    $(Get-Outcome $unit)
 OBS v5 local mock, stop ownership and source guard   $(Get-Outcome $unit)
 Native full-screen window, local moving video, end    $(Get-Outcome $video)
+Digital test signal and enabled audio stream        $(Get-Outcome $audioTest)
 Simulated interruption, recover from last position  $(Get-Outcome $recover)
 Standard window-close request and application exit    $(Get-Outcome $shutdown)
 Fresh launch, starts from 3600                       $(Get-Outcome $again)
 Clean Brave profile, loopback video, full screen     $(Get-Outcome $brave)
 Real YouTube playback probe, Brave preference        $(Get-Outcome $braveLive)
 Real YouTube playback probe, WebView2                $(Get-Outcome $live)
+
+Brave: $(Get-LiveNote 'brave-live.jsonl')
+WebView2: $(Get-LiveNote 'live.jsonl')
 
 Video fixtures render a moving test pattern with the browser MediaStream API.
 They test session events, not remote streaming or speaker output. Reported playback

@@ -88,13 +88,14 @@ try {
     $brave=Invoke-ReplayTest brave $false
     if(!$brave) {
         Copy-Item -LiteralPath "$report\brave.jsonl" -Destination "$report\brave-original.jsonl"
-        foreach($variant in @('framed','fresh')){
+        foreach($variant in @('kiosk')){
             Write-Host "QA variant $variant"
             $env:REPLAY_QA_MODE=$variant
             $alt=Invoke-ReplayTest brave $false
             Copy-Item -LiteralPath "$report\brave.jsonl" -Destination "$report\brave-$variant.jsonl"
         }
         $env:REPLAY_QA_MODE='normal'
+        Copy-Item -LiteralPath "$report\brave-original.jsonl" -Destination "$report\brave.jsonl" -Force
     }
     $braveLive=Invoke-ReplayTest brave-live $false
 } catch { Write-Warning $_.Exception.Message }

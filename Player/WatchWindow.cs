@@ -24,7 +24,17 @@ internal sealed class WatchWindow {
             var doc=app.FindFirst(TreeScope.Descendants,new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Document));
             if(doc==null)return "no document";
             var r=doc.Current.BoundingRectangle;
-            return $"Document {r.Left},{r.Top} {r.Width}x{r.Height}";
+            var hints=new List<string>();
+            var parts=app.FindAll(TreeScope.Descendants,Condition.TrueCondition);
+            foreach(AutomationElement item in parts) {
+                var b=item.Current.BoundingRectangle;
+                if(b.IsEmpty||b.Bottom>r.Top+1||b.Top<0 ||item.Current.IsOffscreen) continue;
+                var label=item.Current.Name;
+                if(!string.IsNullOrWhiteSpace(label) && label.Length<250 && !label.Contains("http") && !label.Contains("Replay-"))
+                    hints.Add(label);
+                if(hints.Count>=12)break;
+            }
+            return $"Document {r.Left},{r.Top} {r.Width}x{r.Height}, bar {string.Join(", ",hints.Distinct())}";
         } catch{return "unavailable";}
     }
     public string Measure() {
@@ -110,11 +120,15 @@ internal sealed class WatchWindow {
             bool playing=false,ended=false,full=false,paused=false;
             bool? muted=null;double? seconds=null;
             bool foreground=controls && GetForegroundWindow()==handle;
+            var cache=new CacheRequest();
+            cache.Add(AutomationElement.NameProperty);
+            cache.Add(AutomationElement.IsEnabledProperty);
+            using var scope=cache.Activate();
             var elements=doc.FindAll(TreeScope.Descendants,new OrCondition(
                 new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Button),
                 new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Slider)));
             foreach(AutomationElement item in elements) {
-                var name=item.Current.Name?.Trim()??"";
+                var name=item.Cached.Name?.Trim()??"";
                 if(name.Length>100)continue;
                 if(name.Equals("Pause (k)",StringComparison.OrdinalIgnoreCase))playing=true;
                 if(name=="Replay" || name=="Replay (k)")ended=true;
@@ -127,7 +141,7 @@ internal sealed class WatchWindow {
                     var values=((RangeValuePattern)range).Current;
                     if(values.Maximum>Session.Start && values.Value>=Session.Start-3)seconds=values.Value;
                 }
-                if(stop.IsCancellationRequested || !foreground || !item.Current.IsEnabled)continue;
+                if(stop.IsCancellationRequested || !foreground || !item.Cached.IsEnabled)continue;
                 if(!playAttempted && name=="Play (k)")playAttempted=Activate(item);
                 if(!captionsAttempted && name.Contains("captions (c)",StringComparison.OrdinalIgnoreCase) && Active(item))
                     captionsAttempted=Activate(item);

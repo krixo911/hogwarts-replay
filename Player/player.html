@@ -130,12 +130,28 @@ function fixture() {
   screenCanvas.width=640;screenCanvas.height=360;
   const ctx=screenCanvas.getContext('2d');
   const track=screenCanvas.captureStream(30);
-  const video=document.createElement('video'); video.muted=true; video.autoplay=true; video.srcObject=track;
+  let sound=null, analyser=null, waveform=null;
+  // A quiet test signal only in the isolated QA session. It is never mixed with YouTube.
+  if(!config.brave) {
+    try {
+      sound=new AudioContext();
+      const dest=sound.createMediaStreamDestination(), signal=sound.createOscillator(), level=sound.createGain();
+      analyser=sound.createAnalyser();
+      analyser.fftSize=512;
+      waveform=new Float32Array(512);
+      signal.frequency.value=440; level.gain.value=0.003;
+      signal.connect(level).connect(analyser).connect(dest);
+      signal.start();
+      track.addTrack(dest.stream.getAudioTracks()[0]);
+      sound.resume().catch(()=>{});
+    } catch {}
+  }
+  const video=document.createElement('video'); video.muted=config.brave; video.autoplay=true; video.srcObject=track;
   document.getElementById('player').replaceWith(video);
   let frames=0;
   const t=performance.now();
   function paint() {
-    if(closed){track.getTracks().forEach(x=>x.stop());return;}
+    if(closed){track.getTracks().forEach(x=>x.stop());sound?.close();return;}
     ctx.fillStyle='#17283b';ctx.fillRect(0,0,640,360);ctx.fillStyle='#f4c352';
     ctx.fillRect((performance.now()-t)/8%640,128,25,104);
     requestAnimationFrame(paint);
@@ -144,6 +160,11 @@ function fixture() {
   video.requestVideoFrameCallback(function frame() {
     if(closed)return;
     ++frames;
+    if(analyser && !audio) {
+      analyser.getFloatTimeDomainData(waveform);
+      audio=!video.muted && track.getAudioTracks().some(x=>x.enabled && x.readyState==='live') &&
+        waveform.some(x=>Math.abs(x)>0.0001);
+    }
     if (frames===1) setState('playing');
     position=config.at+(performance.now()-t)/1000;
     if(!config.hold && frames>=5 && position>=config.at+4) setState('ended');

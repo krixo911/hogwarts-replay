@@ -213,7 +213,7 @@ internal sealed class Playback : Form {
             log.Log("size_brave",new {fitted,h.Width,h.Height,h.Scale,before,after=watch.Measure()});
         }
         if(ch.Brave && h.Status=="windowed") {
-            if(qa && watch!=null)log.Log("qa_viewport",new { frame=watch.Measure(),client=watch.Geometry(),h.Width,h.Height });
+            if(qa && fixture && watch!=null)log.Log("qa_viewport",new { frame=watch.Measure(),client=watch.Geometry(),h.Width,h.Height });
             if(!fixture && watch!=null) OpenWatch("windowed");
             else NativeFallback("fullscreen_unavailable");
             return;
@@ -294,7 +294,7 @@ internal sealed class Playback : Form {
         try {
             bool inspect=qa&&!diagnosed&&now-watchSince>8500;
             if(inspect)diagnosed=true;
-            var observed=await Task.Run(()=>target.Read(now-watchSince<30000,stop.Token,inspect?log:null));
+            var observed=await Task.Run(()=>target.Read((!played || now-firstPlayed<30000),stop.Token,inspect?log:null));
             if(closing || !direct || target!=watch)return;
             watchNext=now+(now-watchSince<20000?2000:5000);
             if(observed==null) {
